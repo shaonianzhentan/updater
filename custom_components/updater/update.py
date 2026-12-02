@@ -1,155 +1,272 @@
-import requests, datetime, os, hashlib, time, _thread, sys
+"""Update entity that syncs one GitHub project into custom_components."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import shutil
+import tempfile
+from datetime import datetime, timezone
+from typing import Any
+
+from homeassistant.components import persistent_notification
 from homeassistant.components.update import (
     UpdateDeviceClass,
     UpdateEntity,
-    UpdateEntityDescription,
-    UpdateEntityFeature
+    UpdateEntityFeature,
 )
-
-from homeassistant.const import __version__ as current_version
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import EntityCategory
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.storage import Store
 
-from .manifest import manifest, Manifest
-from .file_api import custom_components_path, download, git_info
+from . import repo as repo_api
+from .const import (
+    CONF_BRANCH,
+    CONF_COMPONENT,
+    CONF_MIRROR,
+    CONF_MIRROR_PREFIX,
+    CONF_REPO_URL,
+    DEFAULT_MIRROR,
+    DOMAIN,
+    STORAGE_VERSION,
+    TRANSFER_TIMEOUT,
+)
 
-NAME = manifest.name
-DOMAIN = manifest.domain
-HOMEASSISTANT = 'homeassistant'
-HACS = 'hacs'
+_LOGGER = logging.getLogger(__name__)
+
+_SHORT_COMMIT = 7
+
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
-    entities = []
-    '''
-    初始化默认加载组件
-    HACS、HomeAssitant
-    '''
-    if DOMAIN not in hass.data:
-        arr = [
-            {
-                'title': 'Home Assistant',
-                'url': 'homeassistant'
-            },
-            {
-                'title': 'HACS',
-                'url': 'https://github.com/hacs/integration/tree/main/custom_components/hacs'
-            }
-        ]
-        hass.data[DOMAIN] = arr
-        for data in arr:
-            unique_id = hashlib.md5(data['url'].encode(encoding='UTF-8')).hexdigest()
-            entities.append(EntityUpdate(hass, unique_id, data))
+    """Create the update entity for one repository entry."""
+    store: Store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+    stored = await store.async_load() or {}
 
-    entities.append(EntityUpdate(hass, entry.entry_id, entry.data))
-    async_add_entities(entities)
+    locks = hass.data.setdefault(DOMAIN, {}).setdefault("locks", {})
+    locks.setdefault(entry.entry_id, asyncio.Lock())
 
-class EntityUpdate(UpdateEntity):
+    async_add_entities([UpdaterUpdateEntity(hass, entry, store, stored)])
 
-    _attr_supported_features = UpdateEntityFeature.INSTALL | UpdateEntityFeature.RELEASE_NOTES | UpdateEntityFeature.PROGRESS
 
-    def __init__(self, hass, unique_id, config):
+class UpdaterUpdateEntity(UpdateEntity):
+    """One repository, one entity, one manual sync button."""
+
+    _attr_should_poll = False
+    _attr_has_entity_name = False
+    _attr_device_class = UpdateDeviceClass.FIRMWARE
+    _attr_supported_features = (
+        UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
+    )
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        store: Store,
+        stored: dict[str, Any],
+    ) -> None:
         self.hass = hass
-        self._attr_unique_id = unique_id
-        self._attr_title = config.get('title')
-        self._release_notes = ''
-        # config url
-        url = config.get('url')
-        if url == HOMEASSISTANT:
-            self._attr_release_url = 'https://www.home-assistant.io/'
-            self._attr_name = url
-            self._attr_latest_version = 'latest'
-        else:
-            self._attr_release_url = url
-            # github url info
-            info = git_info(url)
-            self._attr_name = info.get('domain')
-            self.git_url = info.get('url')
-            self.git_branch = info.get('branch')
-            self.git_author = info.get('author')
-            self.git_project = info.get('project')
-            self.git_source = info.get('source')
-            self.manifest = Manifest(self._attr_name)
-            self._attr_latest_version = self.git_branch
-        # 隐藏更新提示
-        self._attributes = {
-            'skipped_version': self._attr_latest_version
-        }
-        self._in_progress = False
+        self._entry = entry
+        self._store = store
 
+        self._repo_url: str = entry.data[CONF_REPO_URL]
+        self._owner, self._project = repo_api.parse_repo_url(self._repo_url)
+        self._domain: str = entry.options.get(CONF_COMPONENT, "")
+
+        self._installed_commit: str = stored.get("commit", "")
+        self._installed_manifest_version: str = stored.get("version", "")
+        self._installed_at: str | None = stored.get("installed_at")
+        self._last_error: str = ""
+        self._restart_required = bool(stored.get("restart_required", False))
+
+        self._attr_unique_id = entry.entry_id
+        self._attr_name = self._domain or self._project
+        self._attr_title = self._project
+        self._attr_in_progress = False
+
+    # ------------------------------------------------------------------
+    # configuration helpers
+    # ------------------------------------------------------------------
+    @property
+    def _branch(self) -> str:
+        return self._entry.options.get(CONF_BRANCH, "")
+
+    @property
+    def _mirror(self) -> str:
+        return self._entry.options.get(
+            CONF_MIRROR, self._entry.data.get(CONF_MIRROR, DEFAULT_MIRROR)
+        )
+
+    @property
+    def _custom_prefix(self) -> str:
+        return self._entry.options.get(
+            CONF_MIRROR_PREFIX, self._entry.data.get(CONF_MIRROR_PREFIX, "")
+        )
+
+    @property
+    def _configured(self) -> bool:
+        return bool(self._domain and self._branch)
+
+    # ------------------------------------------------------------------
+    # update entity API
+    # ------------------------------------------------------------------
     @property
     def in_progress(self) -> bool:
-        return self._in_progress
+        """Return True while a sync is running."""
+        return self._attr_in_progress
 
     @property
-    def device_info(self):
+    def installed_version(self) -> str | None:
+        """Return the commit that is currently on disk."""
+        return self._installed_commit[:_SHORT_COMMIT] or None
+
+    @property
+    def latest_version(self) -> str | None:
+        """Return the branch; the button always syncs to its head."""
+        return self._branch or None
+
+    @property
+    def device_info(self) -> dict[str, Any]:
+        """Group the entity under one device per repository."""
         return {
-            "identifiers": {
-                (DOMAIN, NAME)
-            },
-            "name": NAME,
-            "manufacturer": "shaonianzhentan",
-            "model": DOMAIN,
-            "sw_version": manifest.version
+            "identifiers": {(DOMAIN, self._entry.entry_id)},
+            "name": self._project,
+            "manufacturer": "GitHub",
+            "model": f"{self._owner}/{self._project}",
+            "sw_version": self._installed_manifest_version or None,
         }
 
     @property
-    def extra_state_attributes(self):
-        return self._attributes
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose the details the UI cannot show on its own."""
+        return {
+            "repository": self._repo_url,
+            "branch": self._branch,
+            "component": self._domain,
+            "commit": self._installed_commit,
+            "installed_at": self._installed_at,
+            "configured": self._configured,
+            "last_error": self._last_error,
+            "restart_required": self._restart_required,
+        }
 
-    @property
-    def installed_version(self):
-        if self._attr_name == HOMEASSISTANT:
-            return current_version
+    async def async_added_to_hass(self) -> None:
+        """Tell the user when the entry is not configured yet."""
+        if not self._configured:
+            _LOGGER.info(
+                "%s 还没有选择分支或组件，请先在集成选项里完成配置",
+                self._project,
+            )
 
-        return self.manifest.version or '未安装'
+    async def async_install(
+        self,
+        version: str | None = None,
+        backup: bool = False,
+        **kwargs: Any,
+    ) -> None:
+        """Pull the selected branch and replace the installed component."""
+        if not self._configured:
+            raise HomeAssistantError("请先在集成选项里选择分支和组件")
 
-    def release_notes(self):
-        return self._release_notes
+        lock: asyncio.Lock = self.hass.data[DOMAIN]["locks"][self._entry.entry_id]
 
-    async def async_install(self, version: str, backup: bool):
-        self._in_progress = True
-        sh_file = custom_components_path(f'{self._attr_name}.sh')
-        if self._attr_name == HACS:
-            # download file of hacs install script
-            url = 'https://gitee.com/shaonianzhentan/updater/raw/main/bash/hacs.sh'
-            await download(url, sh_file)
-            bash = f'sh {sh_file}'
-        elif self._attr_name == HOMEASSISTANT:
-            # upgrade homeassistant
-            url = 'https://gitee.com/shaonianzhentan/updater/raw/main/bash/homeassistant.sh'
-            await download(url, sh_file)
-            python_version = sys.version_info
-            bash = f'sh {sh_file} python{python_version[0]}.{python_version[1]}'
-        else:
-            # download file of bash script
-            url = 'https://gitee.com/shaonianzhentan/updater/raw/main/bash/install.sh'
-            await download(url, sh_file)
-            # execute bash script
-            bash = f'sh {sh_file} {self.git_branch} {self.git_url} {self.git_project} {self._attr_name}'
+        self._attr_in_progress = True
+        self._last_error = ""
+        self.async_write_ha_state()
 
-        _thread.start_new_thread(self.exec_script, (bash, ))
+        record: dict[str, Any] | None = None
+        error: str | None = None
+        try:
+            async with lock:
+                record = await self.hass.async_add_executor_job(self._sync)
+        except repo_api.RepoError as err:
+            error = str(err)
+        except Exception as err:  # noqa: BLE001 - surface everything to the UI
+            _LOGGER.exception("同步 %s 时出现未预期的错误", self._project)
+            error = f"未预期的错误：{err}"
+        finally:
+            self._attr_in_progress = False
+            self.async_write_ha_state()
 
-    def exec_script(self, bash):
-        os.system(bash)        
-        if self._attr_name == HOMEASSISTANT:
-            pass
-        else:
-            self.manifest.update()
-        self._attr_title = f'{self._attr_name} 重启生效'
-        self._in_progress = False
-        # print(f'install {self._attr_name}')
-        self.hass.services.call('homeassistant', 'update_entity', { 'entity_id': self.entity_id})
+        if error is not None or record is None:
+            self._last_error = error or "同步失败"
+            self.async_write_ha_state()
+            raise HomeAssistantError(f"{self._project} 同步失败：{self._last_error}")
 
-    async def async_update(self):
-        if self._attr_name == HOMEASSISTANT:
-            url = 'https://api.github.com/repos/home-assistant/core/releases/latest'
-            res = await self.hass.async_add_executor_job(requests.get, (url))
-            data = res.json()
-            self._attr_latest_version = data.get('name')
-            self._release_notes = data.get('body')
-        else:
-            self._release_notes = ''
+        await self._store.async_save(record)
+
+        self._installed_commit = record["commit"]
+        self._installed_manifest_version = record["version"]
+        self._installed_at = record["installed_at"]
+        self._restart_required = True
+        self._last_error = ""
+        self.async_write_ha_state()
+
+        persistent_notification.async_create(
+            self.hass,
+            (
+                f"{self._domain} 已同步到 {record['branch']} 分支"
+                f"（{record['commit'][:_SHORT_COMMIT]}），"
+                "请重启 Home Assistant 后生效。"
+            ),
+            title="项目更新器",
+            notification_id=f"{DOMAIN}_{self._entry.entry_id}",
+        )
+
+    # ------------------------------------------------------------------
+    # blocking work
+    # ------------------------------------------------------------------
+    def _sync(self) -> dict[str, Any]:
+        """Download and install the branch head. Runs in an executor."""
+        prefix = repo_api.resolve_mirror_prefix(self._mirror, self._custom_prefix)
+
+        info = repo_api.fetch_refs(
+            prefix, self._owner, self._project, TRANSFER_TIMEOUT
+        )
+        commit = info.head(self._branch)
+        if commit is None:
+            raise repo_api.BranchNotFoundError(f"分支 {self._branch} 不存在")
+
+        workdir = tempfile.mkdtemp(prefix="updater-")
+        try:
+            archive = os.path.join(workdir, "source.tar.gz")
+            repo_api.download_tarball(
+                prefix, self._owner, self._project, commit, archive
+            )
+
+            domains = repo_api.list_components(archive)
+            if self._domain not in domains:
+                available = "、".join(domains) if domains else "无"
+                raise repo_api.ComponentError(
+                    f"压缩包里没有组件 {self._domain}，当前可用的组件：{available}"
+                )
+
+            extracted = repo_api.extract_component(archive, workdir, self._domain)
+            manifest = repo_api.validate_component(extracted, self._domain)
+
+            custom_root = os.path.join(self.hass.config.config_dir, "custom_components")
+            os.makedirs(custom_root, exist_ok=True)
+            repo_api.install_component(
+                extracted, os.path.join(custom_root, self._domain)
+            )
+
+            return {
+                "repo": self._repo_url,
+                "branch": self._branch,
+                "mirror": self._mirror,
+                "component": self._domain,
+                "commit": commit,
+                "version": str(manifest.get("version", "")),
+                "installed_at": datetime.now(timezone.utc).isoformat(
+                    timespec="seconds"
+                ),
+                "restart_required": True,
+            }
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)

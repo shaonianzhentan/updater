@@ -1,20 +1,68 @@
 {
-    "title": "Updater",
-    "config": {
-        "step": {
-            "user": {
-                "description": "存储库地址需要精确到组件名称",
-                "data": {
-                    "title": "项目名称",
-                    "url": "自定义存储库",
-                    "proxy": "代理源"
-                }
-            }
-        },
-        "error": {
-            "url": "自定义存储库格式错误",
-            "proxy": "正在拉取代码，因网络问题，不保证一定成功，请到自定义组件目录中查看"
-        },
-        "abort": {}
+  "title": "Updater",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add GitHub project",
+        "description": "Enter the full repository URL and pick a mirror. Connectivity is verified before saving.",
+        "data": {
+          "repo_url": "GitHub URL",
+          "mirror": "Mirror"
+        }
+      },
+      "mirror": {
+        "title": "Custom mirror",
+        "description": "The prefix is prepended to every GitHub URL, for example https://ghfast.top/ . Repository: {url}",
+        "data": {
+          "mirror_prefix": "Mirror prefix"
+        }
+      }
+    },
+    "error": {
+      "invalid_repo": "Enter the full URL, for example https://github.com/shaonianzhentan/updater",
+      "invalid_mirror": "Invalid mirror, check the prefix format",
+      "cannot_connect": "Cannot reach this address, check the network or try another mirror",
+      "repo_not_found": "Repository missing, private, or returned an empty response",
+      "no_branches": "The repository has no branches"
+    },
+    "abort": {
+      "already_configured": "This project has already been added"
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Branch and mirror",
+        "description": "Pick the branch to sync and change the mirror if needed. Both are verified before saving. Repository: {repo}",
+        "data": {
+          "mirror": "Mirror",
+          "mirror_prefix": "Custom mirror prefix (used only for the custom mirror)",
+          "branch": "Branch"
+        }
+      },
+      "component": {
+        "title": "Select component",
+        "description": "Components found in {repo} on branch {branch}. Pick the directory to sync.",
+        "data": {
+          "component": "Component"
+        }
+      }
+    },
+    "error": {
+      "invalid_mirror": "Invalid mirror, check the prefix format",
+      "cannot_connect": "Cannot reach this address, check the network or try another mirror",
+      "repo_not_found": "Repository missing, private, or returned an empty response",
+      "no_branches": "The repository has no branches",
+      "invalid_branch": "The selected branch does not exist",
+      "component_not_found": "No installable component found (expected custom_components/<domain>/manifest.json)"
+    },
+    "abort": {
+      "invalid_repo": "Invalid repository URL, remove this entry and add it again"
+    }
+  },
+  "entity": {
+    "update": {
+      "name": "Update"
+    }
+  }
 }

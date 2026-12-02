@@ -1,6 +1,5 @@
 {
-    "name": "更新程序",
-    "country": "CN",
-    "render_readme": true,
-    "domains": []
+  "name": "项目更新器",
+  "render_readme": true,
+  "homeassistant": "2024.12.0"
 }

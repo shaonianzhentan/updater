@@ -1,0 +1,68 @@
+{
+  "title": "项目更新器",
+  "config": {
+    "step": {
+      "user": {
+        "title": "添加 GitHub 项目",
+        "description": "填写完整的仓库地址并选择镜像源。保存前会实际检查分支列表和压缩包是否可访问。",
+        "data": {
+          "repo_url": "GitHub 地址",
+          "mirror": "镜像源"
+        }
+      },
+      "mirror": {
+        "title": "自定义镜像",
+        "description": "镜像前缀会拼在 GitHub 地址之前，例如 https://ghfast.top/ 。仓库：{url}",
+        "data": {
+          "mirror_prefix": "镜像前缀"
+        }
+      }
+    },
+    "error": {
+      "invalid_repo": "请填写完整地址，例如 https://github.com/shaonianzhentan/updater",
+      "invalid_mirror": "镜像源无效，请检查前缀格式",
+      "cannot_connect": "无法连接该地址，请检查网络或更换镜像源",
+      "repo_not_found": "仓库不存在、是私有库，或地址返回了空内容",
+      "no_branches": "仓库里没有可用分支"
+    },
+    "abort": {
+      "already_configured": "该项目已经添加过了"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "分支与镜像",
+        "description": "选择要同步的分支，必要时更换镜像源。保存前会实际检查镜像与压缩包。仓库：{repo}",
+        "data": {
+          "mirror": "镜像源",
+          "mirror_prefix": "自定义镜像前缀（仅“自定义”时生效）",
+          "branch": "分支"
+        }
+      },
+      "component": {
+        "title": "选择组件",
+        "description": "在 {repo} 的 {branch} 分支中检测到以下组件，请选择要同步的目录。",
+        "data": {
+          "component": "组件"
+        }
+      }
+    },
+    "error": {
+      "invalid_mirror": "镜像源无效，请检查前缀格式",
+      "cannot_connect": "无法连接该地址，请检查网络或更换镜像源",
+      "repo_not_found": "仓库不存在、是私有库，或地址返回了空内容",
+      "no_branches": "仓库里没有可用分支",
+      "invalid_branch": "所选分支不存在，请重新选择",
+      "component_not_found": "没有在仓库里找到可同步的组件（需要 custom_components/<域名>/manifest.json）"
+    },
+    "abort": {
+      "invalid_repo": "仓库地址无效，请删除该条目后重新添加"
+    }
+  },
+  "entity": {
+    "update": {
+      "name": "更新"
+    }
+  }
+}

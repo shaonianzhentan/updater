@@ -1,72 +1,124 @@
-# Updater
-在HA里使用的更新程序
+# 项目更新器（Updater）
+
+在 Home Assistant 里把 GitHub 上的 HACS 风格项目同步进 `custom_components`，不再手工上传文件。
 
 [![hacs_badge](https://img.shields.io/badge/Home-Assistant-%23049cdb)](https://www.home-assistant.io/)
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
-![visit](https://visitor-badge.laobi.icu/badge?page_id=shaonianzhentan.updater&left_text=visit)
+
+## 特性
+
+- 只用普通 HTTPS：不调用 GitHub API，不需要 token，也不依赖系统里的 `git` 命令
+- 支持切换分支：`main` / `master` / `dev` 等，随时在选项里改
+- 支持镜像源：直连、`ghfast.top`、`ghproxy.net`、`gh-proxy.com`，也可自定义前缀
+- 保存前做真实连通性检查：分支列表和压缩包都必须能访问，避免配好了才发现下不动
+- 一个项目一条配置，对应一个 `update` 实体，互不干扰
+- 点一次“安装”就是同步到该分支最新提交，装完提示重启
 
 ## 安装
 
-安装完成重启HA，刷新一下页面，在集成里搜索`updater`即可
+### HACS（推荐）
 
-[![Add Integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start?domain=updater)
+1. HACS → 集成 → 右上角菜单 → 自定义存储库
+2. 填入 `https://github.com/shaonianzhentan/updater`，类别选“集成”
+3. 下载后重启 Home Assistant
+
+### 手动
+
+把 `custom_components/updater` 整个目录复制到 HA 配置目录下的 `custom_components/`，重启。
 
 ## 使用
 
-`自定义存储库`填入任意以下内容的链接地址
+### 1. 添加项目
 
-更新程序
-https://gitee.com/shaonianzhentan/updater/tree/main/custom_components/updater
+设置 → 设备与服务 → 添加集成 → 搜“项目更新器”，填写：
 
-我的插件
+- **GitHub 地址**：必须是完整地址，例如 `https://github.com/shaonianzhentan/ha_file_explorer`
+- **镜像源**：默认直连，访问慢时选一个镜像
 
-- [文件管理](https://gitee.com/shaonianzhentan/ha_file_explorer/tree/master/custom_components/ha_file_explorer)
-- [云备份](https://gitee.com/shaonianzhentan/cloud_backup/tree/main/custom_components/cloud_backup)
-- [云音乐](https://gitee.com/shaonianzhentan/ha_cloud_music/tree/master/custom_components/ha_cloud_music)
-- [小米电视](https://gitee.com/shaonianzhentan/xiaomi_tv/tree/main/custom_components/xiaomi_tv)
-- [语音助手](https://gitee.com/shaonianzhentan/conversation/tree/master/custom_components/conversation)
-- [工作日](https://gitee.com/shaonianzhentan/workday/tree/main/custom_components/workday)
-- [QQ邮箱](https://gitee.com/shaonianzhentan/smtp/tree/main/custom_components/smtp)
-- [百度地图](https://gitee.com/shaonianzhentan/google_maps/tree/main/custom_components/google_maps)
-- [小米网关收音机](https://gitee.com/shaonianzhentan/xiaomi_radio/tree/main/custom_components/xiaomi_radio)
-- [侧边栏面板](https://gitee.com/shaonianzhentan/panel_iframe/tree/main/custom_components/panel_iframe)
-- [待办事项](https://gitee.com/shaonianzhentan/smtp/tree/main/custom_components/smtp)
-- [浏览器主页](https://gitee.com/shaonianzhentan/ha-homepage/tree/master/custom_components/homepage)
-- [小说阅读器](https://gitee.com/shaonianzhentan/ha-novel/tree/master/custom_components/feedreader)
-- [IP蓝牙检测在家](https://gitee.com/shaonianzhentan/bluetooth_tracker/tree/main/custom_components/bluetooth_tracker)
-- [云眸社区](https://gitee.com/shaonianzhentan/hikvision/tree/main/custom_components/hikvision)
-- [Yoosee摄像头](https://gitee.com/shaonianzhentan/yoosee/tree/master/custom_components/yoosee)
+保存前会实际请求分支列表和压缩包，任一失败都不会创建条目，并给出具体原因。
 
-常用插件
+### 2. 选择分支和组件
 
-- [xiaomi_miot](https://gitee.com/al-one/hass-xiaomi-miot/tree/master/custom_components/xiaomi_miot)
-- [xiaomi_gateway3](https://gitee.com/mirrors_AlexxIT/XiaomiGateway3/tree/master/custom_components/xiaomi_gateway3)
-- [sonoff](https://gitee.com/mirrors_AlexxIT/SonoffLAN/tree/master/custom_components/sonoff)
-- [nodered](https://gitee.com/im-in-tianwai/hass-node-red/tree/main/custom_components/nodered)
-- [ble_monitor](https://gitee.com/mirrors_custom-components/ble_monitor/tree/master/custom_components/ble_monitor)
-- [edge_tts](https://github.com/hasscc/hass-edge-tts/tree/main/custom_components/edge_tts)
-- [wework_notify](https://github.com/nesror/ha-wework_notify/tree/main/custom_components/wework_notify)
-- [pyscript](https://github.com/custom-components/pyscript/tree/master/custom_components/pyscript)
-- [bemfa](https://github.com/larry-wong/bemfa/tree/main/custom_components/bemfa)
-- [smartir](https://github.com/smartHomeHub/SmartIR/tree/master/custom_components/smartir)
+添加完成后，在该条目上点“配置”：
 
----
+1. 选择分支（下拉列表从仓库实时读取），必要时更换镜像
+2. 自动探测 `custom_components` 下的组件：只有一个自动选中，多个让你选，没有则报错
 
-我的插件（开发版）
+### 3. 同步
 
-- [更新程序](https://gitee.com/shaonianzhentan/updater/tree/dev/custom_components/updater)
-- [文件管理](https://gitee.com/shaonianzhentan/ha_file_explorer/tree/dev/custom_components/ha_file_explorer)
-- [语音助手](https://gitee.com/shaonianzhentan/conversation/tree/dev/custom_components/conversation)
-- [小米电视](https://gitee.com/shaonianzhentan/xiaomi_tv/tree/dev/custom_components/xiaomi_tv)
-- [云备份](https://gitee.com/shaonianzhentan/cloud_backup/tree/dev/custom_components/cloud_backup)
+回到 update 实体，点“安装”。流程是：
+
+1. 读取分支 head 的 commit
+2. 下载该 commit 的源码压缩包
+3. 校验 `manifest.json` 的 `domain` 与目录一致
+4. 删除旧的 `custom_components/<域名>`，写入新目录
+5. 持久通知提示重启
+
+实体属性里能看到仓库、分支、commit、安装时间、上次错误和是否需要重启。
+
+## 镜像
+
+镜像前缀会拼在完整 GitHub 地址之前，例如：
+
+```
+https://ghfast.top/https://codeload.github.com/owner/repo/tar.gz/<commit>
+```
+
+内置镜像：
+
+| 名称 | 前缀 |
+| --- | --- |
+| 直连（GitHub 官方） | 空 |
+| ghfast.top | `https://ghfast.top/` |
+| ghproxy.net | `https://ghproxy.net/` |
+| gh-proxy.com | `https://gh-proxy.com/` |
+| 自定义 | 自行填写，需 `http(s)://` 开头、`/` 结尾 |
+
+镜像不可用、返回的不是压缩包，或只代理网页不代理 `codeload` 时，保存和同步都会直接报错。
+
+## 注意
+
+- 同步采用“先删后拷”：校验全部在删除前完成，但复制阶段若失败，组件目录可能不完整。日志里会保留临时目录路径，必要时可手动恢复。
+- 已安装的代码要重启 Home Assistant 才会生效。
+- 删除集成条目不会删除已经装好的组件目录，避免误删自己的项目。
+- 私有仓库暂不支持。
+
+## 开发与测试
+
+```bash
+python -m unittest discover -s tests -v
+# 真实 GitHub 拉取测试
+UPDATER_LIVE=1 python -m unittest discover -s tests -v
+```
+
+目录结构：
+
+```
+custom_components/updater/
+├── manifest.json
+├── __init__.py
+├── const.py
+├── config_flow.py
+├── repo.py
+├── update.py
+├── strings.json
+├── brand/
+│   ├── icon.png
+│   └── logo.png
+└── translations/
+    ├── en.json
+    └── zh-Hans.json
+```
 
 ## 如果这个项目对你有帮助，请我喝杯<del style="font-size: 14px;">咖啡</del>奶茶吧😘
-|  |支付宝|微信|
-|---|---|---|
-奶茶= | <img src="https://cdn.jsdelivr.net/gh/shaonianzhentan/ha-docs@master/docs/img/alipay.png" align="left" height="160" width="160" alt="支付宝" title="支付宝">  |  <img src="https://cdn.jsdelivr.net/gh/shaonianzhentan/ha-docs@master/docs/img/wechat.png" height="160" width="160" alt="微信支付" title="微信">
 
-## 关注我的微信订阅号，了解更多HomeAssistant相关知识
+|  | 支付宝 | 微信 |
+|---|---|---|
+| 奶茶= | <img src="https://cdn.jsdelivr.net/gh/shaonianzhentan/ha-docs@master/docs/img/alipay.png" align="left" height="160" width="160" alt="支付宝" title="支付宝"> | <img src="https://cdn.jsdelivr.net/gh/shaonianzhentan/ha-docs@master/docs/img/wechat.png" height="160" width="160" alt="微信支付" title="微信">
+
+## 关注我的微信订阅号，了解更多 HomeAssistant 相关知识
+
 <img src="https://cdn.jsdelivr.net/gh/shaonianzhentan/ha-docs@master/docs/img/wechat-channel.png" height="160" alt="HomeAssistant家庭助理" title="HomeAssistant家庭助理">
 
 ---
-**在使用的过程之中，如果遇到无法解决的问题，付费咨询请加Q`635147515`**
+**在使用过程之中，如果遇到无法解决的问题，付费咨询请加 Q`635147515`**

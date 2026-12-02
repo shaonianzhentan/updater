@@ -1,0 +1,44 @@
+# CHANGELOG
+
+## 2.0.0 — 2026-12-02
+
+彻底重写，移除旧的 shell 脚本方案。
+
+### 变更
+
+- **移除**：`bash/` 下的 `install.sh`、`hacs.sh`、`homeassistant.sh`、`file_api.py`、`manifest.py`
+- **移除**：内置的 HACS 升级、Home Assistant 本体升级条目
+- **移除**：对 `https://github.com/owner/repo/tree/branch/custom_components/domain` 旧链接的兼容
+- **新增**：完整仓库地址 + 镜像源两字段的添加向导，保存前做真实连通性检查
+- **新增**：选项流分两步，先选分支（实时从 `info/refs` 读取）与镜像，再探测并选择组件
+- **新增**：纯 HTTPS 实现，不依赖 GitHub API、不调用 `git` 命令
+- **新增**：镜像源下拉（直连 / ghfast.top / ghproxy.net / gh-proxy.com / 自定义）
+- **新增**：手动同步，按 commit 下载 codeload 压缩包，校验 `manifest.json` 后替换组件目录
+- **新增**：实体属性（仓库、分支、commit、安装时间、最后错误、是否需重启）与重启通知
+- **新增**：`brand/icon.png`（256×256）、`brand/logo.png`（1024×512）
+- **新增**：`tests/test_repo.py` 单元测试与真实 GitHub 联调测试
+
+### 行为说明
+
+- 不做定时检查、不轮询远端；实体上“可用版本”显示分支名，点“安装”即同步到该分支 head
+- 同步采用先删后拷，校验全部在删除前完成
+- 删除集成条目不删除已安装的组件目录
+- 私有仓库不支持
+
+### 验证
+
+- `python -m unittest discover -s tests -v`：12 项通过（含真实拉取本仓库 dev 分支）
+- `py_compile`：全部模块通过
+- JSON（manifest / hacs / strings / translations）解析通过
+
+### 回滚
+
+重写前 dev 分支最新提交为 `199a769`，需要回退时：
+
+```bash
+git reset --hard 199a769
+```
+
+## 1.0.3
+
+- 旧版本：通过 gitee 上的 shell 脚本执行 `git clone`，先删后拷

@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026.12.3.2 — 2026-12-03
+
+直连 GitHub 偶发在下载途中被对端断开（`Remote end closed connection without response`），旧代码会直接报错。现在对 `info/refs` 和压缩包下载各做最多 3 次短重试；404/401/403 仍然立即失败，不重试。
+
+### 改动记录
+
+- 时间：2026-12-03
+- 文件：`custom_components/updater/repo.py`（新增 `_HTTP_ATTEMPTS`、`_TRANSIENT_ERRORS`、`_pause`，`_read` 与 `download_tarball` 加重试）、`custom_components/updater/manifest.json`（`2026.12.3.1` → `2026.12.3.2`）
+- 原因：真实实例点“安装”时偶发 500，重试一次即成功，属瞬时断连
+- 验证：`python -m unittest discover -s tests -v` 12 项通过；真实 HA 2026.11.3 实例安装成功
+- 备份：改动前提交 `4147620`
+
 ## 2026.12.3.1 — 2026-12-03
 
 版本号改为“日期 + 当日序号”：`年.月.日.序号`，第一天发布用 `.1`，同一天再改一版就 `.2`、`.3` 依次递增。

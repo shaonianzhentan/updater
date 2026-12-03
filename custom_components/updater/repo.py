@@ -10,6 +10,7 @@ No GitHub API token, no rate limit, no git executable required.
 from __future__ import annotations
 
 import gzip
+import http.client
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ import shutil
 import socket
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -48,6 +50,15 @@ _COMPONENT_DOMAIN = re.compile(r"^[a-z0-9_]+$")
 
 _REF_HEADS = "refs/heads/"
 
+# Direct GitHub connections occasionally drop mid-transfer; retry those before
+# surfacing an error. 404/401/403 are never retried.
+_HTTP_ATTEMPTS = 3
+
+
+def _pause(attempt: int) -> None:
+    """Small growing backoff between retries."""
+    time.sleep(0.4 * attempt)
+
 
 class RepoError(Exception):
     """Base class for errors that are safe to show to the user."""
@@ -63,6 +74,15 @@ class RepoNotFoundError(RepoError):
 
 class CannotConnectError(RepoError):
     """The host (or mirror) could not be reached."""
+
+
+_TRANSIENT_ERRORS: tuple[type[BaseException], ...] = (
+    CannotConnectError,
+    ConnectionError,
+    TimeoutError,
+    socket.timeout,
+    http.client.HTTPException,
+)
 
 
 class InvalidMirrorError(RepoError):
@@ -155,11 +175,20 @@ def _open(url: str, timeout: float, headers: dict[str, str] | None = None):
 
 
 def _read(url: str, timeout: float, headers: dict[str, str] | None = None) -> bytes:
-    with _open(url, timeout, headers) as response:
-        data = response.read()
-        if response.headers.get("Content-Encoding") == "gzip" and data:
-            data = gzip.decompress(data)
-        return data
+    for attempt in range(1, _HTTP_ATTEMPTS + 1):
+        try:
+            with _open(url, timeout, headers) as response:
+                data = response.read()
+                if response.headers.get("Content-Encoding") == "gzip" and data:
+                    data = gzip.decompress(data)
+                return data
+        except RepoNotFoundError:
+            raise
+        except _TRANSIENT_ERRORS as err:
+            if attempt >= _HTTP_ATTEMPTS:
+                raise CannotConnectError(f"下载失败：{err}") from err
+            _pause(attempt)
+    raise CannotConnectError("下载失败")
 
 
 def _parse_pkt_lines(payload: bytes) -> list[bytes]:
@@ -254,9 +283,18 @@ def download_tarball(
 ) -> None:
     """Download the archive for a commit hash or branch to disk."""
     url = tarball_url(prefix, owner, repo, ref)
-    with _open(url, timeout) as response:
-        with open(destination, "wb") as handle:
-            shutil.copyfileobj(response, handle)
+    for attempt in range(1, _HTTP_ATTEMPTS + 1):
+        try:
+            with _open(url, timeout) as response:
+                with open(destination, "wb") as handle:
+                    shutil.copyfileobj(response, handle)
+            break
+        except RepoNotFoundError:
+            raise
+        except _TRANSIENT_ERRORS as err:
+            if attempt >= _HTTP_ATTEMPTS:
+                raise CannotConnectError(f"压缩包下载失败：{err}") from err
+            _pause(attempt)
     if os.path.getsize(destination) == 0:
         raise RepoNotFoundError("压缩包为空")
     with open(destination, "rb") as handle:

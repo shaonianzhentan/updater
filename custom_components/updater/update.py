@@ -79,7 +79,9 @@ class UpdaterUpdateEntity(UpdateEntity):
     _attr_has_entity_name = False
     _attr_device_class = UpdateDeviceClass.FIRMWARE
     _attr_supported_features = (
-        UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
+        UpdateEntityFeature.INSTALL
+        | UpdateEntityFeature.PROGRESS
+        | UpdateEntityFeature.RELEASE_NOTES
     )
 
     def __init__(
@@ -104,7 +106,7 @@ class UpdaterUpdateEntity(UpdateEntity):
         )
         self._installed_at: str | None = stored.get("installed_at")
         self._last_error: str = ""
-        self._restart_required = bool(stored.get("restart_required", False))
+        self._attr_restart_required = False
 
         self._attr_unique_id = entry.entry_id
         self._attr_name = self._domain or self._project
@@ -162,6 +164,53 @@ class UpdaterUpdateEntity(UpdateEntity):
         return self._branch or None
 
     @property
+    def release_url(self) -> str | None:
+        """Link the card to the tracked branch on GitHub."""
+        if not self._branch:
+            return self._repo_url
+        return f"{self._repo_url}/tree/{self._branch}"
+
+    @property
+    def release_summary(self) -> str | None:
+        """Short description shown right under the card title."""
+        if not self._configured:
+            return "尚未选择分支和组件"
+        if self._installed_manifest_version:
+            return (
+                f"{self._branch} 分支最新代码，"
+                f"已安装 {self._installed_manifest_version}"
+            )
+        if self._installed_commit:
+            return (
+                f"{self._branch} 分支最新代码，"
+                f"已装提交 {self._installed_commit[:_SHORT_COMMIT]}"
+            )
+        return f"{self._branch} 分支最新代码"
+
+    def release_notes(self) -> str | None:
+        """Full markdown details shown in the release notes dialog."""
+        if not self._configured:
+            return "还没有选择分支或组件，请在集成选项里完成配置。"
+        lines = [
+            f"- 仓库：{self._repo_url}",
+            f"- 分支：{self._branch}",
+            f"- 组件目录：`custom_components/{self._domain}`",
+        ]
+        if self._installed_commit:
+            lines.append(f"- 最近一次安装提交：`{self._installed_commit}`")
+        if self._installed_at:
+            lines.append(f"- 安装时间：{self._installed_at}")
+        if self._last_error:
+            lines.append(f"- 最近错误：{self._last_error}")
+        lines.append("- 安装完成后需要重启 Home Assistant 才会生效。")
+        return "\n".join(lines)
+
+    @property
+    def restart_required(self) -> bool:
+        """Use the standard update flag so HA prompts for a restart."""
+        return self._attr_restart_required
+
+    @property
     def device_info(self) -> dict[str, Any]:
         """Group the entity under one device per repository."""
         return {
@@ -174,16 +223,11 @@ class UpdaterUpdateEntity(UpdateEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose the details the UI cannot show on its own."""
+        """Expose only the details the standard update attributes cannot carry."""
         return {
-            "repository": self._repo_url,
-            "branch": self._branch,
-            "component": self._domain,
             "commit": self._installed_commit,
             "installed_at": self._installed_at,
-            "configured": self._configured,
             "last_error": self._last_error,
-            "restart_required": self._restart_required,
         }
 
     async def async_added_to_hass(self) -> None:
@@ -234,7 +278,7 @@ class UpdaterUpdateEntity(UpdateEntity):
         self._installed_commit = record["commit"]
         self._installed_manifest_version = record["version"]
         self._installed_at = record["installed_at"]
-        self._restart_required = True
+        self._attr_restart_required = True
         self._last_error = ""
         self.async_write_ha_state()
 
@@ -296,7 +340,6 @@ class UpdaterUpdateEntity(UpdateEntity):
                 "installed_at": datetime.now(timezone.utc).isoformat(
                     timespec="seconds"
                 ),
-                "restart_required": True,
             }
         finally:
             shutil.rmtree(workdir, ignore_errors=True)

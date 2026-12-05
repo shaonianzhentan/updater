@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026.12.5.5 — 2026-12-05
+
+把卡片信息改回 Home Assistant update 实体的标准属性，不再自造同义字段。`release_url` 指向所跟踪的 GitHub 分支，`release_summary` 显示分支和已安装提交，`release_notes` 给出仓库、分支、组件目录、安装时间和错误详情；`restart_required` 改用标准标志，安装后由 HA 自己提示重启；图标直接用集成品牌图，不再单独维护。自定义属性只保留 `commit`、`installed_at`、`last_error` 三个标准位置放不下的诊断字段。
+
+### 改动记录
+
+- 时间：2026-12-05
+- 文件：`custom_components/updater/update.py`（新增 `release_url`、`release_summary`、`release_notes`、标准 `restart_required`；精简 `extra_state_attributes`）、`custom_components/updater/manifest.json`（`2026.12.5.4` → `2026.12.5.5`）
+- 原因：标准 update 实体已经定义了发布链接、摘要、更新说明、重启标志和品牌图标，重复造字段会让卡片和自动化对不上
+- 验证：`python -m unittest discover -s tests -v` 12 项通过；真实 HA 2026.11.3 重启后实体属性里 `release_url`、`release_summary`、`title` 正常，`release_notes` 可读取
+- 备份：改动前提交 `8432bf0`
+
 ## 2026.12.5.4 — 2026-12-05
 
 把分支选择和组件探测合并进首次添加流程。原来添加条目只保存地址和镜像，分支、组件为空，实体不知道拿哪个目录的 manifest 去比较，所以即使组件已经装好也不会出现“安装”按钮。现在添加时直接选分支，并当场探测仓库里的组件：只有一个组件时自动选中并完成创建，多个组件时才弹出选择框。添加完成即可进入可更新状态。

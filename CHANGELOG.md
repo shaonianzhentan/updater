@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026.12.5.3 — 2026-12-05
+
+修复 `2026.12.5.2` 启动崩溃的问题：读取已安装组件 `manifest.json` 原来在事件循环里直接打开文件，触发 Home Assistant 的阻塞调用检查，导致整个 HA 启动失败。现在改到 `async_setup_entry` 里用 executor 读取，再把结果传给实体。
+
+### 改动记录
+
+- 时间：2026-12-05
+- 文件：`custom_components/updater/update.py`（新增模块级 `_read_installed_version`，在 `async_setup_entry` 中 `async_add_executor_job` 调用；实体构造函数接收 `installed_version`）、`custom_components/updater/manifest.json`（`2026.12.5.2` → `2026.12.5.3`）
+- 原因：`2026.12.5.2` 在 `__init__` 里同步读磁盘，HA 事件循环检测到阻塞 I/O 后中止启动
+- 验证：真实 HA 2026.11.3 实例重启后正常启动，updater 实体加载，无阻塞 I/O 报错
+- 备份：改动前提交 `8db089b`
+
 ## 2026.12.5.2 — 2026-12-05
 
 修复首次添加项目后 update 实体没有“安装”按钮的问题。Home Assistant 的 update 实体在 `installed_version` 为 `None` 时状态为“未知”，前端不会显示安装按钮；未安装时改为返回“未安装”，状态变成“有可用更新”，按钮正常出现。

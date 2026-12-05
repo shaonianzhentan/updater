@@ -51,7 +51,25 @@ async def async_setup_entry(
     locks = hass.data.setdefault(DOMAIN, {}).setdefault("locks", {})
     locks.setdefault(entry.entry_id, asyncio.Lock())
 
-    async_add_entities([UpdaterUpdateEntity(hass, entry, store, stored)])
+    domain = entry.options.get(CONF_COMPONENT, "")
+    installed_version = await hass.async_add_executor_job(
+        _read_installed_version, hass.config.config_dir, domain
+    )
+
+    async_add_entities(
+        [UpdaterUpdateEntity(hass, entry, store, stored, installed_version)]
+    )
+
+
+def _read_installed_version(config_dir: str, domain: str) -> str:
+    """Read the on-disk version in an executor, never in the event loop."""
+    if not domain:
+        return ""
+    component_dir = os.path.join(config_dir, "custom_components", domain)
+    try:
+        return str(repo_api.read_manifest(component_dir).get("version", ""))
+    except repo_api.RepoError:
+        return ""
 
 
 class UpdaterUpdateEntity(UpdateEntity):
@@ -70,6 +88,7 @@ class UpdaterUpdateEntity(UpdateEntity):
         entry: ConfigEntry,
         store: Store,
         stored: dict[str, Any],
+        installed_version: str = "",
     ) -> None:
         self.hass = hass
         self._entry = entry
@@ -80,8 +99,8 @@ class UpdaterUpdateEntity(UpdateEntity):
         self._domain: str = entry.options.get(CONF_COMPONENT, "")
 
         self._installed_commit: str = stored.get("commit", "")
-        self._installed_manifest_version: str = (
-            self._read_manifest_version() or stored.get("version", "")
+        self._installed_manifest_version: str = installed_version or stored.get(
+            "version", ""
         )
         self._installed_at: str | None = stored.get("installed_at")
         self._last_error: str = ""
@@ -95,18 +114,6 @@ class UpdaterUpdateEntity(UpdateEntity):
     # ------------------------------------------------------------------
     # configuration helpers
     # ------------------------------------------------------------------
-    def _read_manifest_version(self) -> str:
-        """Read the version of the component that is actually on disk."""
-        if not self._domain:
-            return ""
-        component_dir = os.path.join(
-            self.hass.config.config_dir, "custom_components", self._domain
-        )
-        try:
-            return str(repo_api.read_manifest(component_dir).get("version", ""))
-        except repo_api.RepoError:
-            return ""
-
     @property
     def _branch(self) -> str:
         return self._entry.options.get(CONF_BRANCH, "")

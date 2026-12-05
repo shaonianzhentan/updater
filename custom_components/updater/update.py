@@ -170,36 +170,30 @@ class UpdaterUpdateEntity(UpdateEntity):
 
     @property
     def release_summary(self) -> str | None:
-        """Show the branch plus the version currently installed."""
+        """Install time and installed version, nothing else."""
         if not self._configured:
-            return "尚未选择分支和组件"
+            return "未选择分支和组件"
 
-        parts = [f"{self._branch} 分支最新代码"]
+        parts: list[str] = []
+        if self._installed_at:
+            parts.append(self._installed_at)
         if self._installed_manifest_version:
-            parts.append(f"当前安装 {self._installed_manifest_version}")
+            parts.append(self._installed_manifest_version)
         elif self._installed_commit:
-            parts.append(f"已装提交 {self._installed_commit[:_SHORT_COMMIT]}")
-        return " · ".join(parts)
+            parts.append(self._installed_commit[:_SHORT_COMMIT])
+        return " · ".join(parts) if parts else "未安装"
 
+    @property
     def release_notes(self) -> str | None:
-        """Full markdown details shown in the release notes dialog."""
+        """Install time and installed version, nothing else."""
         if not self._configured:
-            return "还没有选择分支或组件，请在集成选项里完成配置。"
-        lines = [
-            f"- 仓库：{self._repo_url}",
-            f"- 分支：{self._branch}",
-            f"- 组件目录：`custom_components/{self._domain}`",
-        ]
-        if self._installed_commit:
-            lines.append(f"- 最近一次安装提交：`{self._installed_commit}`")
-        if self._installed_manifest_version:
-            lines.append(f"- 当前安装版本：{self._installed_manifest_version}")
+            return "未选择分支或组件，请在集成选项里配置。"
+        lines: list[str] = []
         if self._installed_at:
             lines.append(f"- 安装时间：{self._installed_at}")
-        if self._last_error:
-            lines.append(f"- 最近错误：{self._last_error}")
-        lines.append("- 安装完成后需要重启 Home Assistant 才会生效。")
-        return "\n".join(lines)
+        if self._installed_manifest_version:
+            lines.append(f"- 安装版本：{self._installed_manifest_version}")
+        return "\n".join(lines) if lines else "未安装"
 
     @property
     def restart_required(self) -> bool:
@@ -289,10 +283,8 @@ class UpdaterUpdateEntity(UpdateEntity):
         persistent_notification.async_create(
             self.hass,
             (
-                f"{self._domain} 已从 {previous_version} 更新到"
-                f" {record['version']}（{record['branch']} 分支"
-                f" {record['commit'][:_SHORT_COMMIT]}），"
-                "请重启 Home Assistant 后生效。"
+                f"{previous_version} → {record['version']}"
+                f"（{record['branch']} {record['commit'][:_SHORT_COMMIT]}），重启后生效"
             ),
             title="项目更新器",
             notification_id=f"{DOMAIN}_{self._entry.entry_id}",

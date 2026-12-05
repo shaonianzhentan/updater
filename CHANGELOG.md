@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 2026.12.5.9 — 2026-12-05
+
+提示信息再做减法：摘要与更新说明都只留两项——安装时间、安装版本。
+
+### 改动记录
+
+- 时间：2026-12-05
+- 文件：`custom_components/updater/update.py`（`release_summary` → `安装时间 · 安装版本`；`release_notes` → 只有“- 安装时间：…”和“- 安装版本：…”两行；`release_notes` 补上缺失的 `@property`，之前是普通方法，HA 取到的是函数对象而不是文本）、`README.md`、`custom_components/updater/manifest.json`（`2026.12.5.8` → `2026.12.5.9`）
+- 原因：仓库地址、分支、组件目录、重启提示、上次版本都属于用户已知或恒定信息，删掉后界面只剩真正会变的两项
+- 保留：commit、安装时间、最近错误仍在实体属性里；安装完成通知仍为“X → Y（分支 提交），重启后生效”
+- 验证：`python -m unittest discover -s tests` 12 项通过；用 fget 直测，输出为 `SUMMARY: 2026-12-05 14:20 · 2026.12.5.9` 与两行说明
+- 备份：改动前提交 `a52c50a`
+
+## 2026.12.5.8 — 2026-12-05
+
+卡片与更新说明精简，去掉仓库、组件目录、分支、重启提示等固定信息；同时修正 `release_notes` 漏写 `@property` 导致 HA 拿不到文本的问题。
+
+### 改动记录
+
+- 时间：2026-12-05
+- 文件：`custom_components/updater/update.py`、`README.md`、`custom_components/updater/manifest.json`（`2026.12.5.7` → `2026.12.5.8`）
+- 原因：说明弹窗 7 行太长，且其中大半是恒定信息
+- 验证：`python -m unittest discover -s tests` 12 项通过（1 项按环境跳过）
+- 备份：改动前提交 `a52c50a`
+
 ## 2026.12.5.7 — 2026-12-05
 
 去掉卡片上的“上次安装版本”。实测那一项与当前安装版本恒等（安装前读到的本地 `manifest.json` 与装完后的版本一致），对用户没有信息量，只保留一个会随安装自动更新的当前版本。

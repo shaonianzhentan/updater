@@ -105,7 +105,6 @@ class UpdaterUpdateEntity(UpdateEntity):
             "version", ""
         )
         self._installed_at: str | None = stored.get("installed_at")
-        self._previous_version: str = stored.get("previous_version", "")
         self._last_error: str = ""
         self._attr_restart_required = False
 
@@ -171,15 +170,13 @@ class UpdaterUpdateEntity(UpdateEntity):
 
     @property
     def release_summary(self) -> str | None:
-        """Show the branch plus the version before and after the last install."""
+        """Show the branch plus the version currently installed."""
         if not self._configured:
             return "尚未选择分支和组件"
 
         parts = [f"{self._branch} 分支最新代码"]
-        if self._previous_version:
-            parts.append(f"上次安装 {self._previous_version}")
         if self._installed_manifest_version:
-            parts.append(f"已安装 {self._installed_manifest_version}")
+            parts.append(f"当前安装 {self._installed_manifest_version}")
         elif self._installed_commit:
             parts.append(f"已装提交 {self._installed_commit[:_SHORT_COMMIT]}")
         return " · ".join(parts)
@@ -195,10 +192,8 @@ class UpdaterUpdateEntity(UpdateEntity):
         ]
         if self._installed_commit:
             lines.append(f"- 最近一次安装提交：`{self._installed_commit}`")
-        if self._previous_version:
-            lines.append(f"- 上次安装版本：{self._previous_version}")
         if self._installed_manifest_version:
-            lines.append(f"- 当前已安装版本：{self._installed_manifest_version}")
+            lines.append(f"- 当前安装版本：{self._installed_manifest_version}")
         if self._installed_at:
             lines.append(f"- 安装时间：{self._installed_at}")
         if self._last_error:
@@ -284,7 +279,6 @@ class UpdaterUpdateEntity(UpdateEntity):
         record["previous_version"] = previous_version
         await self._store.async_save(record)
 
-        self._previous_version = previous_version
         self._installed_commit = record["commit"]
         self._installed_manifest_version = record["version"]
         self._installed_at = record["installed_at"]

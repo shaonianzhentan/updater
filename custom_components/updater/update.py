@@ -105,6 +105,7 @@ class UpdaterUpdateEntity(UpdateEntity):
             "version", ""
         )
         self._installed_at: str | None = stored.get("installed_at")
+        self._previous_version: str = stored.get("previous_version", "")
         self._last_error: str = ""
         self._attr_restart_required = False
 
@@ -165,27 +166,23 @@ class UpdaterUpdateEntity(UpdateEntity):
 
     @property
     def release_url(self) -> str | None:
-        """Link the card to the tracked branch on GitHub."""
-        if not self._branch:
-            return self._repo_url
-        return f"{self._repo_url}/tree/{self._branch}"
+        """Link the card to the GitHub repository."""
+        return self._repo_url
 
     @property
     def release_summary(self) -> str | None:
-        """Short description shown right under the card title."""
+        """Show the branch plus the version before and after the last install."""
         if not self._configured:
             return "尚未选择分支和组件"
+
+        parts = [f"{self._branch} 分支最新代码"]
+        if self._previous_version:
+            parts.append(f"上次安装 {self._previous_version}")
         if self._installed_manifest_version:
-            return (
-                f"{self._branch} 分支最新代码，"
-                f"已安装 {self._installed_manifest_version}"
-            )
-        if self._installed_commit:
-            return (
-                f"{self._branch} 分支最新代码，"
-                f"已装提交 {self._installed_commit[:_SHORT_COMMIT]}"
-            )
-        return f"{self._branch} 分支最新代码"
+            parts.append(f"已安装 {self._installed_manifest_version}")
+        elif self._installed_commit:
+            parts.append(f"已装提交 {self._installed_commit[:_SHORT_COMMIT]}")
+        return " · ".join(parts)
 
     def release_notes(self) -> str | None:
         """Full markdown details shown in the release notes dialog."""
@@ -198,6 +195,10 @@ class UpdaterUpdateEntity(UpdateEntity):
         ]
         if self._installed_commit:
             lines.append(f"- 最近一次安装提交：`{self._installed_commit}`")
+        if self._previous_version:
+            lines.append(f"- 上次安装版本：{self._previous_version}")
+        if self._installed_manifest_version:
+            lines.append(f"- 当前已安装版本：{self._installed_manifest_version}")
         if self._installed_at:
             lines.append(f"- 安装时间：{self._installed_at}")
         if self._last_error:
@@ -250,6 +251,13 @@ class UpdaterUpdateEntity(UpdateEntity):
 
         lock: asyncio.Lock = self.hass.data[DOMAIN]["locks"][self._entry.entry_id]
 
+        previous_version = await self.hass.async_add_executor_job(
+            _read_installed_version, self.hass.config.config_dir, self._domain
+        )
+        previous_version = (
+            previous_version or self._installed_manifest_version or "未安装"
+        )
+
         self._attr_in_progress = True
         self._last_error = ""
         self.async_write_ha_state()
@@ -273,8 +281,10 @@ class UpdaterUpdateEntity(UpdateEntity):
             self.async_write_ha_state()
             raise HomeAssistantError(f"{self._project} 同步失败：{self._last_error}")
 
+        record["previous_version"] = previous_version
         await self._store.async_save(record)
 
+        self._previous_version = previous_version
         self._installed_commit = record["commit"]
         self._installed_manifest_version = record["version"]
         self._installed_at = record["installed_at"]
@@ -285,8 +295,9 @@ class UpdaterUpdateEntity(UpdateEntity):
         persistent_notification.async_create(
             self.hass,
             (
-                f"{self._domain} 已同步到 {record['branch']} 分支"
-                f"（{record['commit'][:_SHORT_COMMIT]}），"
+                f"{self._domain} 已从 {previous_version} 更新到"
+                f" {record['version']}（{record['branch']} 分支"
+                f" {record['commit'][:_SHORT_COMMIT]}），"
                 "请重启 Home Assistant 后生效。"
             ),
             title="项目更新器",

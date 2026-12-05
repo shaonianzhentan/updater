@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026.12.5.6 — 2026-12-05
+
+点“安装”时先读一次磁盘上组件的 `manifest.json`，把当前本地版本记为“上次安装版本”，再执行同步。卡片摘要改为“分支最新代码 · 上次安装 X · 已安装 Y”，不新增实体属性；发布链接恢复成仓库地址，不再拼 `/tree/<分支>`。安装完成的通知也会带上“从 X 更新到 Y”。
+
+### 改动记录
+
+- 时间：2026-12-05
+- 文件：`custom_components/updater/update.py`（安装前用 executor 读取本地版本，`previous_version` 写入存储与实体；`release_summary` 显示上次/当前版本；`release_url` 改为仓库地址）、`custom_components/updater/manifest.json`（`2026.12.5.5` → `2026.12.5.6`）
+- 原因：需要直观看到安装前后版本号是否真的发生了变化，同时避免再增加同义属性
+- 验证：`python -m unittest discover -s tests -v` 12 项通过；真实 HA 2026.11.3 重启后摘要正常显示，发布链接为仓库地址
+- 备份：改动前提交 `9d5e2b1`
+
 ## 2026.12.5.5 — 2026-12-05
 
 把卡片信息改回 Home Assistant update 实体的标准属性，不再自造同义字段。`release_url` 指向所跟踪的 GitHub 分支，`release_summary` 显示分支和已安装提交，`release_notes` 给出仓库、分支、组件目录、安装时间和错误详情；`restart_required` 改用标准标志，安装后由 HA 自己提示重启；图标直接用集成品牌图，不再单独维护。自定义属性只保留 `commit`、`installed_at`、`last_error` 三个标准位置放不下的诊断字段。

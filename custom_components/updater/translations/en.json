@@ -16,6 +16,20 @@
         "data": {
           "mirror_prefix": "Mirror prefix"
         }
+      },
+      "branch": {
+        "title": "Select branch",
+        "description": "Pick the branch to track. Repository: {repo}",
+        "data": {
+          "branch": "Branch"
+        }
+      },
+      "component": {
+        "title": "Select component",
+        "description": "Several components were found in {repo} on branch {branch}. Pick the directory to sync.",
+        "data": {
+          "component": "Component"
+        }
       }
     },
     "error": {
@@ -23,7 +37,9 @@
       "invalid_mirror": "Invalid mirror, check the prefix format",
       "cannot_connect": "Cannot reach this address, check the network or try another mirror",
       "repo_not_found": "Repository missing, private, or returned an empty response",
-      "no_branches": "The repository has no branches"
+      "no_branches": "The repository has no branches",
+      "invalid_branch": "The selected branch does not exist",
+      "component_not_found": "No installable component found (expected custom_components/<domain>/manifest.json)"
     },
     "abort": {
       "already_configured": "This project has already been added"

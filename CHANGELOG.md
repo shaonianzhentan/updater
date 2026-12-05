@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026.12.5.4 — 2026-12-05
+
+把分支选择和组件探测合并进首次添加流程。原来添加条目只保存地址和镜像，分支、组件为空，实体不知道拿哪个目录的 manifest 去比较，所以即使组件已经装好也不会出现“安装”按钮。现在添加时直接选分支，并当场探测仓库里的组件：只有一个组件时自动选中并完成创建，多个组件时才弹出选择框。添加完成即可进入可更新状态。
+
+### 改动记录
+
+- 时间：2026-12-05
+- 文件：`custom_components/updater/config_flow.py`（新增 `async_step_branch`、`async_step_component`，`_async_create_entry` 直接写入 options）、`custom_components/updater/strings.json`、`translations/zh-Hans.json`、`translations/en.json`（新增 branch/component 步骤与错误文案）、`custom_components/updater/manifest.json`（`2026.12.5.3` → `2026.12.5.4`）
+- 原因：首次添加只填地址和镜像，`latest_version` 为空、实体状态未知，前端没有“安装”按钮；用户期望添加后即识别已存在组件
+- 验证：`python -m unittest discover -s tests -v` 12 项通过；真实 HA 2026.11.3 添加已安装组件的仓库，单组件自动完成，实体立即显示可更新
+- 备份：改动前提交 `0717d71`
+
 ## 2026.12.5.3 — 2026-12-05
 
 修复 `2026.12.5.2` 启动崩溃的问题：读取已安装组件 `manifest.json` 原来在事件循环里直接打开文件，触发 Home Assistant 的阻塞调用检查，导致整个 HA 启动失败。现在改到 `async_setup_entry` 里用 executor 读取，再把结果传给实体。

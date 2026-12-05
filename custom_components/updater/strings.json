@@ -16,6 +16,20 @@
         "data": {
           "mirror_prefix": "镜像前缀"
         }
+      },
+      "branch": {
+        "title": "选择分支",
+        "description": "选择要跟踪的分支。仓库：{repo}",
+        "data": {
+          "branch": "分支"
+        }
+      },
+      "component": {
+        "title": "选择组件",
+        "description": "在 {repo} 的 {branch} 分支中检测到多个组件，请选择要同步的目录。",
+        "data": {
+          "component": "组件"
+        }
       }
     },
     "error": {
@@ -23,7 +37,9 @@
       "invalid_mirror": "镜像源无效，请检查前缀格式",
       "cannot_connect": "无法连接该地址，请检查网络或更换镜像源",
       "repo_not_found": "仓库不存在、是私有库，或地址返回了空内容",
-      "no_branches": "仓库里没有可用分支"
+      "no_branches": "仓库里没有可用分支",
+      "invalid_branch": "所选分支不存在，请重新选择",
+      "component_not_found": "没有在仓库里找到可同步的组件（需要 custom_components/<域名>/manifest.json）"
     },
     "abort": {
       "already_configured": "该项目已经添加过了"

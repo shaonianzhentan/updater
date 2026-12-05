@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026.12.5.1 — 2026-12-05
+
+update 卡片上的“当前版本”改为读取已安装组件 `manifest.json` 的 `version`，不再显示 commit 短哈希；“最新版本”仍显示所选分支名，commit 保留在实体属性里。启动时直接读磁盘上的 manifest，设备信息里的版本也不会再滞后一版。
+
+### 改动记录
+
+- 时间：2026-12-05
+- 文件：`custom_components/updater/update.py`（新增 `_read_manifest_version`，`installed_version` 改读 manifest 版本）、`custom_components/updater/manifest.json`（`2026.12.3.2` → `2026.12.5.1`）、`README.md`
+- 原因：卡片当前版本应展示组件自己的版本号，而不是 commit
+- 验证：`python -m unittest discover -s tests -v` 12 项通过；真实 HA 2026.11.3 实例中卡片显示 `2026.12.5.1`、最新版本显示 `dev`
+- 备份：改动前提交 `19a5d07`
+
 ## 2026.12.3.2 — 2026-12-03
 
 直连 GitHub 偶发在下载途中被对端断开（`Remote end closed connection without response`），旧代码会直接报错。现在对 `info/refs` 和压缩包下载各做最多 3 次短重试；404/401/403 仍然立即失败，不重试。

@@ -80,7 +80,9 @@ class UpdaterUpdateEntity(UpdateEntity):
         self._domain: str = entry.options.get(CONF_COMPONENT, "")
 
         self._installed_commit: str = stored.get("commit", "")
-        self._installed_manifest_version: str = stored.get("version", "")
+        self._installed_manifest_version: str = (
+            self._read_manifest_version() or stored.get("version", "")
+        )
         self._installed_at: str | None = stored.get("installed_at")
         self._last_error: str = ""
         self._restart_required = bool(stored.get("restart_required", False))
@@ -93,6 +95,18 @@ class UpdaterUpdateEntity(UpdateEntity):
     # ------------------------------------------------------------------
     # configuration helpers
     # ------------------------------------------------------------------
+    def _read_manifest_version(self) -> str:
+        """Read the version of the component that is actually on disk."""
+        if not self._domain:
+            return ""
+        component_dir = os.path.join(
+            self.hass.config.config_dir, "custom_components", self._domain
+        )
+        try:
+            return str(repo_api.read_manifest(component_dir).get("version", ""))
+        except repo_api.RepoError:
+            return ""
+
     @property
     def _branch(self) -> str:
         return self._entry.options.get(CONF_BRANCH, "")
@@ -123,8 +137,12 @@ class UpdaterUpdateEntity(UpdateEntity):
 
     @property
     def installed_version(self) -> str | None:
-        """Return the commit that is currently on disk."""
-        return self._installed_commit[:_SHORT_COMMIT] or None
+        """Return the version in the installed component's manifest.json."""
+        return (
+            self._installed_manifest_version
+            or self._installed_commit[:_SHORT_COMMIT]
+            or None
+        )
 
     @property
     def latest_version(self) -> str | None:

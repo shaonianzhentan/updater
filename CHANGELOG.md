@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026.12.5.2 — 2026-12-05
+
+修复首次添加项目后 update 实体没有“安装”按钮的问题。Home Assistant 的 update 实体在 `installed_version` 为 `None` 时状态为“未知”，前端不会显示安装按钮；未安装时改为返回“未安装”，状态变成“有可用更新”，按钮正常出现。
+
+### 改动记录
+
+- 时间：2026-12-05
+- 文件：`custom_components/updater/update.py`（`installed_version` 未安装时返回“未安装”）、`custom_components/updater/manifest.json`（`2026.12.5.1` → `2026.12.5.2`）、`README.md`
+- 原因：新项目第一次配置时组件还没装，manifest 不存在，版本为空导致 HA 判定为未知、隐藏安装按钮
+- 验证：`python -m unittest discover -s tests -v` 12 项通过；真实 HA 2026.11.3 实例添加未安装仓库后，实体状态为“有可用更新”、显示“未安装”，可点安装
+- 备份：改动前提交 `44b75d7`
+
 ## 2026.12.5.1 — 2026-12-05
 
 update 卡片上的“当前版本”改为读取已安装组件 `manifest.json` 的 `version`，不再显示 commit 短哈希；“最新版本”仍显示所选分支名，commit 保留在实体属性里。启动时直接读磁盘上的 manifest，设备信息里的版本也不会再滞后一版。

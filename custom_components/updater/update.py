@@ -137,11 +137,16 @@ class UpdaterUpdateEntity(UpdateEntity):
 
     @property
     def installed_version(self) -> str | None:
-        """Return the version in the installed component's manifest.json."""
+        """Return the installed version, or a placeholder before first install.
+
+        Home Assistant hides the install button while ``installed_version`` is
+        ``None``, so a fresh entry needs a non-empty placeholder to count as
+        "update available".
+        """
         return (
             self._installed_manifest_version
             or self._installed_commit[:_SHORT_COMMIT]
-            or None
+            or "未安装"
         )
 
     @property

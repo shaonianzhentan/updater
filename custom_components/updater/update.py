@@ -105,6 +105,7 @@ class UpdaterUpdateEntity(UpdateEntity):
             "version", ""
         )
         self._installed_at: str | None = stored.get("installed_at")
+        self._previous_version: str = stored.get("previous_version", "")
         self._last_error: str = ""
         self._attr_restart_required = False
 
@@ -170,18 +171,20 @@ class UpdaterUpdateEntity(UpdateEntity):
 
     @property
     def release_summary(self) -> str | None:
-        """Install time and installed version, nothing else."""
+        """Show the version before and after the last install."""
         if not self._configured:
             return "未选择分支和组件"
 
-        parts: list[str] = []
-        if self._installed_at:
-            parts.append(self._installed_at)
-        if self._installed_manifest_version:
-            parts.append(self._installed_manifest_version)
-        elif self._installed_commit:
-            parts.append(self._installed_commit[:_SHORT_COMMIT])
-        return " · ".join(parts) if parts else "未安装"
+        current = self._installed_manifest_version or (
+            self._installed_commit[:_SHORT_COMMIT] if self._installed_commit else ""
+        )
+        if not current:
+            return "未安装"
+
+        previous = self._previous_version
+        if previous and previous != current:
+            return f"{previous} → {current}"
+        return current
 
     @property
     def release_notes(self) -> str | None:
@@ -273,6 +276,7 @@ class UpdaterUpdateEntity(UpdateEntity):
         record["previous_version"] = previous_version
         await self._store.async_save(record)
 
+        self._previous_version = previous_version
         self._installed_commit = record["commit"]
         self._installed_manifest_version = record["version"]
         self._installed_at = record["installed_at"]

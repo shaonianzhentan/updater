@@ -1,7 +1,7 @@
 {
   "domain": "updater",
   "name": "项目更新器",
-  "version": "2026.12.5.9",
+  "version": "2026.12.7.1",
   "config_flow": true,
   "documentation": "https://github.com/shaonianzhentan/updater",
   "issue_tracker": "https://github.com/shaonianzhentan/updater/issues",

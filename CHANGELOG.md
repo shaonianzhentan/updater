@@ -9,7 +9,7 @@
 - 时间：2026-12-07
 - 文件：`custom_components/updater/update.py`（`__init__` 恢复读取 `previous_version`；`release_summary` 改为 `旧 → 新`，相同版本只显示一个；安装成功后同步更新 `_previous_version`）、`custom_components/updater/manifest.json`（`2026.12.5.9` → `2026.12.7.1`）
 - 原因：需要一眼看出这次安装是否真的把版本号改掉了
-- 验证：待部署到真实 HA 2026.11.3 后点一次安装，确认摘要显示 `旧 → 新`
+- 验证：真实 HA 2026.11.3 实测，安装前摘要为 `2026.12.5.6 → 2026.12.7.1`；点一次安装后版本未变，摘要收敛为 `2026.12.7.1`，存储里 `previous_version` 已同步；`python -m unittest discover -s tests` 12 项通过
 - 备份：改动前提交 `32a116f`
 
 ## 2026.12.5.9 — 2026-12-05

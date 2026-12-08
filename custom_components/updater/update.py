@@ -186,7 +186,6 @@ class UpdaterUpdateEntity(UpdateEntity):
             return f"{previous} → {current}"
         return current
 
-    @property
     def release_notes(self) -> str | None:
         """Install time and installed version, nothing else."""
         if not self._configured:

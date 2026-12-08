@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026.12.8.2 — 2026-12-08
+
+修复点开“更新说明”时报 `TypeError: 'str' object is not callable` 的问题。`release_notes` 被误写成 `@property`，Home Assistant 的 `async_release_notes()` 内部执行的是 `self.release_notes()`，拿到字符串后继续调用就崩溃。现在恢复成普通方法，返回值仍是安装时间和安装版本两行。
+
+### 改动记录
+
+- 时间：2026-12-08
+- 文件：`custom_components/updater/update.py`（删掉 `release_notes` 上的 `@property`）、`custom_components/updater/manifest.json`（`2026.12.8.1` → `2026.12.8.2`）
+- 原因：HA 的 update 实体约定 `release_notes` 是可调用方法，不是属性
+- 验证：`py_compile` 通过；部署后调用 websocket `update/release_notes`，应返回两行文本且不再报 unknown_error
+- 备份：改动前提交 `37ee2d6`
+
 ## 2026.12.8.1 — 2026-12-08
 
 安装完成后的持久通知带上组件名，标题直接写「云备份 已更新」，不用再去猜是哪个仓库的哪个组件。

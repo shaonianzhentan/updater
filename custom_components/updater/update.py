@@ -284,13 +284,11 @@ class UpdaterUpdateEntity(UpdateEntity):
         self._last_error = ""
         self.async_write_ha_state()
 
+        component = record.get("name") or self._domain or self._project
         persistent_notification.async_create(
             self.hass,
-            (
-                f"{previous_version} → {record['version']}"
-                f"（{record['branch']} {record['commit'][:_SHORT_COMMIT]}），重启后生效"
-            ),
-            title="项目更新器",
+            f"{previous_version} → {record['version']}，重启后生效",
+            title=f"{component} 已更新",
             notification_id=f"{DOMAIN}_{self._entry.entry_id}",
         )
 
@@ -336,6 +334,7 @@ class UpdaterUpdateEntity(UpdateEntity):
                 "branch": self._branch,
                 "mirror": self._mirror,
                 "component": self._domain,
+                "name": str(manifest.get("name") or self._domain),
                 "commit": commit,
                 "version": str(manifest.get("version", "")),
                 "installed_at": datetime.now(timezone.utc).isoformat(

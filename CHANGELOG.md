@@ -18,7 +18,7 @@
 - 时间：2026-12-11
 - 文件：`custom_components/updater/update.py`（`release_notes` 改两行、`_status_text` 去掉标签；新增 `_CHECK_INTERVAL = 6 小时`、`async_track_time_interval` 注册与 `async_will_remove_from_hass` 注销、`_async_periodic_check`）、`custom_components/updater/manifest.json`（`2026.12.11.1` → `2026.12.11.2`）、`README.md`
 - 原因：`2026.12.11.1` 的说明带了「状态：」「安装时间」「上次检查」等行，用户只要一行“有没有新提交”加一行版本箭头，其余信息实体属性里已有
-- 验证：`py_compile` 通过；`python -m unittest discover -s tests` 12 项通过（1 项按环境跳过）；WSL 实机把间隔临时改为 60 秒跑两轮，`update/release_notes` 先后返回 `有新提交 848e204 → …` 与 `已是最新（dev …）`，撤销定时器后 `state_changed` 不再出现多余写入
+- 验证：`py_compile` 通过；`python -m unittest discover -s tests` 12 项通过（1 项按环境跳过）；WSL 实机把间隔临时改成 45 秒，`checked_at` 从 19:52 跳到 19:53，确认定时器在跑；改回 6 小时部署后说明为 `有新提交 353bb93 → 55b7316`，点安装后变 `已是最新（dev 55b7316）`，摘要仍是版本箭头 `2026.12.11.1 → 2026.12.11.2`
 - 备份：改动前提交 `353bb93`
 
 ## 2026.12.11.1 — 2026-12-11

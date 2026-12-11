@@ -187,29 +187,13 @@ class UpdaterUpdateEntity(UpdateEntity):
         )
 
     @property
-    def _is_latest(self) -> bool:
-        """True when the installed commit is exactly the branch head."""
+    def _has_new_commit(self) -> bool:
+        """True when the branch head moved past what is installed."""
         return bool(
             self._remote_commit
             and self._installed_commit
-            and self._remote_commit == self._installed_commit
+            and self._remote_commit != self._installed_commit
         )
-
-    @property
-    def _status_text(self) -> str:
-        """Whether the installed code is the branch head, one line, no labels."""
-        if not self._configured:
-            return "未选择分支和组件"
-        if not self._installed_version_text:
-            return "未安装"
-        if self._check_error:
-            return "检查失败"
-        if not self._remote_commit:
-            return "尚未检查"
-        if self._is_latest:
-            return f"已是最新（{self._branch} {self._remote_commit[:_SHORT_COMMIT]}）"
-        installed = self._installed_commit[:_SHORT_COMMIT] or "未知"
-        return f"有新提交 {installed} → {self._remote_commit[:_SHORT_COMMIT]}"
 
     @property
     def release_summary(self) -> str | None:
@@ -227,16 +211,19 @@ class UpdaterUpdateEntity(UpdateEntity):
         return current
 
     def release_notes(self) -> str | None:
-        """Two lines: whether it is the branch head, then the version change."""
+        """Three states: not installed, new commit, or the version change."""
         if not self._configured:
             return "未选择分支或组件，请在集成选项里配置。"
         if not self._installed_version_text:
             return "未安装"
+        if self._has_new_commit:
+            return "有新提交"
 
         current = self._installed_version_text
         previous = self._previous_version
-        change = f"{previous} → {current}" if previous and previous != current else current
-        return f"{self._status_text}\n{change}"
+        if previous and previous != current:
+            return f"{previous} → {current}"
+        return current
 
     @property
     def restart_required(self) -> bool:

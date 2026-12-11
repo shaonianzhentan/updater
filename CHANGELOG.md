@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 2026.12.11.1 — 2026-12-11
+
+卡片和更新说明能直接看出「装的是不是远端最新」。更新逻辑一点没动：`latest_version` 仍是分支名、状态判定仍是可更新、仍是手动点安装、没有轮询。只是多存了三个字段（远端分支 head、上次检查时间、检查错误），把它们写进文字。
+
+- 摘要：`当前版本 · 已是最新` / `当前版本 · 有新提交` / `当前版本 · 检查失败`（没查过就只显示版本）
+- 更新说明：第一行 `状态：已是最新，远端 dev 停在 b6bbf25`；有新提交时 `状态：有新提交，848e204 → b6bbf25（点安装即可同步）`；失败时 `状态：检查失败（原因）`。后面照旧是安装时间、安装版本，末尾多一行上次检查时间
+- 什么时候查：HA 启动时查一次远端 `info/refs`；安装成功后直接用安装时取到的 head 记为已知，不再多发请求。全程零轮询
+
+### 改动记录
+
+- 时间：2026-12-11
+- 文件：`custom_components/updater/update.py`（新增 `_remote_commit` / `_checked_at` / `_check_error` 与 `_async_check_remote`、`_probe_remote`；`async_added_to_hass` 启动时后台查一次；`async_install` 成功后把刚装的 commit 记为远端 head；`release_summary` / `release_notes` 加状态行；`extra_state_attributes` 增加 `remote_commit`、`checked_at`、`check_error`）、`custom_components/updater/manifest.json`（`2026.12.8.2` → `2026.12.11.1`）、`README.md`
+- 原因：之前只剩安装时间与安装版本两个数，都是装完就恒定的值，看不出远端有没有新提交；`latest_version` 返回分支名又让卡片永远显示可更新
+- 验证：`py_compile` 通过；`python -m unittest discover -s tests` 12 项通过（1 项按环境跳过）；WSL 实机部署后 `update.updater` 摘要为 `2026.12.7.1 → 2026.12.11.1 · 有新提交`，`update/release_notes` 返回 `- 状态：有新提交，848e204 → b6bbf25（点安装即可同步）`，`remote_commit` 与 GitHub `dev` head 一致
+- 备份：改动前提交 `b6bbf25`
+
 ## 2026.12.8.2 — 2026-12-08
 
 修复点开“更新说明”时报 `TypeError: 'str' object is not callable` 的问题。`release_notes` 被误写成 `@property`，Home Assistant 的 `async_release_notes()` 内部执行的是 `self.release_notes()`，拿到字符串后继续调用就崩溃。现在恢复成普通方法，返回值仍是安装时间和安装版本两行。

@@ -109,6 +109,12 @@ class UpdaterUpdateEntity(UpdateEntity):
         self._last_error: str = ""
         self._attr_restart_required = False
 
+        # 远端比对结果：只在启动时、安装完成后各查一次，不轮询
+        self._remote_commit: str = ""
+        self._checked_at: str | None = None
+        self._check_error: str = ""
+        self._checking: bool = False
+
         self._attr_unique_id = entry.entry_id
         self._attr_name = self._domain or self._project
         self._attr_title = self._project
@@ -170,32 +176,81 @@ class UpdaterUpdateEntity(UpdateEntity):
         return self._repo_url
 
     @property
+    def _installed_version_text(self) -> str:
+        """Version shown to the user, commit hash when the manifest is missing."""
+        return self._installed_manifest_version or (
+            self._installed_commit[:_SHORT_COMMIT] if self._installed_commit else ""
+        )
+
+    @property
+    def _is_latest(self) -> bool:
+        """True when the installed commit is exactly the branch head."""
+        return bool(
+            self._remote_commit
+            and self._installed_commit
+            and self._remote_commit == self._installed_commit
+        )
+
+    @property
+    def _status_short(self) -> str:
+        """Short badge for the card line."""
+        if not self._configured or not self._installed_version_text:
+            return ""
+        if self._check_error:
+            return "检查失败"
+        if not self._remote_commit:
+            return ""
+        return "已是最新" if self._is_latest else "有新提交"
+
+    @property
+    def _status_text(self) -> str:
+        """One sentence telling whether the installed code is the branch head."""
+        if not self._configured:
+            return "未选择分支和组件"
+        if not self._installed_version_text:
+            return "未安装"
+        if self._check_error:
+            return f"检查失败（{self._check_error}）"
+        if not self._remote_commit:
+            return "尚未检查远端"
+        if self._is_latest:
+            return f"已是最新，远端 {self._branch} 停在 {self._remote_commit[:_SHORT_COMMIT]}"
+        installed = self._installed_commit[:_SHORT_COMMIT] or "未知"
+        return (
+            f"有新提交，{installed} → {self._remote_commit[:_SHORT_COMMIT]}"
+            "（点安装即可同步）"
+        )
+
+    @property
     def release_summary(self) -> str | None:
-        """Show the version before and after the last install."""
+        """Version line plus whether the installed code is the branch head."""
         if not self._configured:
             return "未选择分支和组件"
 
-        current = self._installed_manifest_version or (
-            self._installed_commit[:_SHORT_COMMIT] if self._installed_commit else ""
-        )
+        current = self._installed_version_text
         if not current:
             return "未安装"
 
         previous = self._previous_version
-        if previous and previous != current:
-            return f"{previous} → {current}"
-        return current
+        base = f"{previous} → {current}" if previous and previous != current else current
+        badge = self._status_short
+        return f"{base} · {badge}" if badge else base
 
     def release_notes(self) -> str | None:
-        """Install time and installed version, nothing else."""
+        """Whether it is up to date, plus install time and installed version."""
         if not self._configured:
             return "未选择分支或组件，请在集成选项里配置。"
-        lines: list[str] = []
+        if not self._installed_version_text:
+            return "未安装"
+
+        lines: list[str] = [f"- 状态：{self._status_text}"]
         if self._installed_at:
             lines.append(f"- 安装时间：{self._installed_at}")
         if self._installed_manifest_version:
             lines.append(f"- 安装版本：{self._installed_manifest_version}")
-        return "\n".join(lines) if lines else "未安装"
+        if self._checked_at:
+            lines.append(f"- 上次检查：{self._checked_at}")
+        return "\n".join(lines)
 
     @property
     def restart_required(self) -> bool:
@@ -220,15 +275,62 @@ class UpdaterUpdateEntity(UpdateEntity):
             "commit": self._installed_commit,
             "installed_at": self._installed_at,
             "last_error": self._last_error,
+            "remote_commit": self._remote_commit,
+            "checked_at": self._checked_at,
+            "check_error": self._check_error,
         }
 
     async def async_added_to_hass(self) -> None:
-        """Tell the user when the entry is not configured yet."""
+        """Check the branch head once on startup; never poll."""
         if not self._configured:
             _LOGGER.info(
                 "%s 还没有选择分支或组件，请先在集成选项里完成配置",
                 self._project,
             )
+            return
+
+        self.hass.async_create_background_task(
+            self._async_check_remote(), f"{DOMAIN} 检查 {self._project}"
+        )
+
+    async def _async_check_remote(self) -> None:
+        """Read the branch head once so the text can say whether it is latest."""
+        if self._checking:
+            return
+        self._checking = True
+        try:
+            commit = await self.hass.async_add_executor_job(self._probe_remote)
+        except repo_api.RepoError as err:
+            self._check_error = str(err) or "连接失败"
+            _LOGGER.debug("%s 检查远端失败：%s", self._project, err)
+        except Exception as err:  # noqa: BLE001 - 文字上要能看到失败
+            self._check_error = f"未预期的错误：{err}"
+            _LOGGER.debug("%s 检查远端出错", self._project, exc_info=True)
+        else:
+            self._remote_commit = commit
+            self._check_error = ""
+        finally:
+            self._checked_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+            self._checking = False
+            self._write_state_safely()
+
+    def _write_state_safely(self) -> None:
+        """Ignore writes that arrive after the entity went away."""
+        try:
+            self.async_write_ha_state()
+        except (RuntimeError, AttributeError):  # entity already removed
+            pass
+
+    def _probe_remote(self) -> str:
+        """Return the branch head commit. Runs in an executor."""
+        prefix = repo_api.resolve_mirror_prefix(self._mirror, self._custom_prefix)
+        info = repo_api.fetch_refs(
+            prefix, self._owner, self._project, TRANSFER_TIMEOUT
+        )
+        commit = info.head(self._branch)
+        if commit is None:
+            raise repo_api.BranchNotFoundError(f"分支 {self._branch} 不存在")
+        return commit
 
     async def async_install(
         self,
@@ -279,6 +381,10 @@ class UpdaterUpdateEntity(UpdateEntity):
         self._installed_commit = record["commit"]
         self._installed_manifest_version = record["version"]
         self._installed_at = record["installed_at"]
+        # 安装时已经取过分支 head，直接记下就是刚装完的提交，无需再请求一次
+        self._remote_commit = record["commit"]
+        self._checked_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        self._check_error = ""
         self._attr_restart_required = True
         self._last_error = ""
         self.async_write_ha_state()

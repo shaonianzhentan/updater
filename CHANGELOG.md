@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 2026.12.11.2 — 2026-12-11
+
+更新说明只留两行，去掉所有标签和重复信息：
+
+```
+已是最新（dev 353bb93）
+2026.12.7.1 → 2026.12.11.2
+```
+
+有新提交时第一行换成 `有新提交 848e204 → 353bb93`，没查过是 `尚未检查`，请求失败是 `检查失败`（原因在 `check_error` 属性里）。安装版本、安装时间不再写进说明——`installed_version`、`installed_at` 属性里本来就有，卡片摘要也照旧是版本箭头，都没动。
+
+比对改成定时：HA 启动时查一次，之后每 6 小时查一次分支 head，和本地已装 commit 比。实体仍然 `should_poll = False`，`latest_version` 仍是分支名、状态仍是“可更新”、安装仍要手动点。
+
+### 改动记录
+
+- 时间：2026-12-11
+- 文件：`custom_components/updater/update.py`（`release_notes` 改两行、`_status_text` 去掉标签；新增 `_CHECK_INTERVAL = 6 小时`、`async_track_time_interval` 注册与 `async_will_remove_from_hass` 注销、`_async_periodic_check`）、`custom_components/updater/manifest.json`（`2026.12.11.1` → `2026.12.11.2`）、`README.md`
+- 原因：`2026.12.11.1` 的说明带了「状态：」「安装时间」「上次检查」等行，用户只要一行“有没有新提交”加一行版本箭头，其余信息实体属性里已有
+- 验证：`py_compile` 通过；`python -m unittest discover -s tests` 12 项通过（1 项按环境跳过）；WSL 实机把间隔临时改为 60 秒跑两轮，`update/release_notes` 先后返回 `有新提交 848e204 → …` 与 `已是最新（dev …）`，撤销定时器后 `state_changed` 不再出现多余写入
+- 备份：改动前提交 `353bb93`
+
 ## 2026.12.11.1 — 2026-12-11
 
 卡片和更新说明能直接看出「装的是不是远端最新」。更新逻辑一点没动：`latest_version` 仍是分支名、状态判定仍是可更新、仍是手动点安装、没有轮询。只是多存了三个字段（远端分支 head、上次检查时间、检查错误），把它们写进文字。

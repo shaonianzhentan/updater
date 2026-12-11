@@ -6,7 +6,7 @@ import logging
 import os
 import shutil
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from homeassistant.components import persistent_notification
@@ -19,6 +19,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from . import repo as repo_api
@@ -37,6 +38,8 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 _SHORT_COMMIT = 7
+# 每隔多久比一次远端分支 head，只读 info/refs，不动实体状态
+_CHECK_INTERVAL = timedelta(hours=6)
 
 
 async def async_setup_entry(
@@ -114,6 +117,7 @@ class UpdaterUpdateEntity(UpdateEntity):
         self._checked_at: str | None = None
         self._check_error: str = ""
         self._checking: bool = False
+        self._unsub_timer: Any = None
 
         self._attr_unique_id = entry.entry_id
         self._attr_name = self._domain or self._project
@@ -192,38 +196,24 @@ class UpdaterUpdateEntity(UpdateEntity):
         )
 
     @property
-    def _status_short(self) -> str:
-        """Short badge for the card line."""
-        if not self._configured or not self._installed_version_text:
-            return ""
-        if self._check_error:
-            return "检查失败"
-        if not self._remote_commit:
-            return ""
-        return "已是最新" if self._is_latest else "有新提交"
-
-    @property
     def _status_text(self) -> str:
-        """One sentence telling whether the installed code is the branch head."""
+        """Whether the installed code is the branch head, one line, no labels."""
         if not self._configured:
             return "未选择分支和组件"
         if not self._installed_version_text:
             return "未安装"
         if self._check_error:
-            return f"检查失败（{self._check_error}）"
+            return "检查失败"
         if not self._remote_commit:
-            return "尚未检查远端"
+            return "尚未检查"
         if self._is_latest:
-            return f"已是最新，远端 {self._branch} 停在 {self._remote_commit[:_SHORT_COMMIT]}"
+            return f"已是最新（{self._branch} {self._remote_commit[:_SHORT_COMMIT]}）"
         installed = self._installed_commit[:_SHORT_COMMIT] or "未知"
-        return (
-            f"有新提交，{installed} → {self._remote_commit[:_SHORT_COMMIT]}"
-            "（点安装即可同步）"
-        )
+        return f"有新提交 {installed} → {self._remote_commit[:_SHORT_COMMIT]}"
 
     @property
     def release_summary(self) -> str | None:
-        """Version line plus whether the installed code is the branch head."""
+        """Show the version before and after the last install."""
         if not self._configured:
             return "未选择分支和组件"
 
@@ -232,25 +222,21 @@ class UpdaterUpdateEntity(UpdateEntity):
             return "未安装"
 
         previous = self._previous_version
-        base = f"{previous} → {current}" if previous and previous != current else current
-        badge = self._status_short
-        return f"{base} · {badge}" if badge else base
+        if previous and previous != current:
+            return f"{previous} → {current}"
+        return current
 
     def release_notes(self) -> str | None:
-        """Whether it is up to date, plus install time and installed version."""
+        """Two lines: whether it is the branch head, then the version change."""
         if not self._configured:
             return "未选择分支或组件，请在集成选项里配置。"
         if not self._installed_version_text:
             return "未安装"
 
-        lines: list[str] = [f"- 状态：{self._status_text}"]
-        if self._installed_at:
-            lines.append(f"- 安装时间：{self._installed_at}")
-        if self._installed_manifest_version:
-            lines.append(f"- 安装版本：{self._installed_manifest_version}")
-        if self._checked_at:
-            lines.append(f"- 上次检查：{self._checked_at}")
-        return "\n".join(lines)
+        current = self._installed_version_text
+        previous = self._previous_version
+        change = f"{previous} → {current}" if previous and previous != current else current
+        return f"{self._status_text}\n{change}"
 
     @property
     def restart_required(self) -> bool:
@@ -281,7 +267,7 @@ class UpdaterUpdateEntity(UpdateEntity):
         }
 
     async def async_added_to_hass(self) -> None:
-        """Check the branch head once on startup; never poll."""
+        """Check once on startup, then every few hours; the entity itself never polls."""
         if not self._configured:
             _LOGGER.info(
                 "%s 还没有选择分支或组件，请先在集成选项里完成配置",
@@ -292,6 +278,19 @@ class UpdaterUpdateEntity(UpdateEntity):
         self.hass.async_create_background_task(
             self._async_check_remote(), f"{DOMAIN} 检查 {self._project}"
         )
+        self._unsub_timer = async_track_time_interval(
+            self.hass, self._async_periodic_check, _CHECK_INTERVAL
+        )
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Drop the timer when the entry is unloaded or removed."""
+        if self._unsub_timer is not None:
+            self._unsub_timer()
+            self._unsub_timer = None
+
+    async def _async_periodic_check(self, now: datetime) -> None:
+        """Timer callback: only asks the branch head, never changes the state."""
+        await self._async_check_remote()
 
     async def _async_check_remote(self) -> None:
         """Read the branch head once so the text can say whether it is latest."""
